@@ -1076,6 +1076,35 @@ button.usr:hover{background:var(--row)}
   .chback{display:inline-flex}
 }
 @media (prefers-reduced-motion:reduce){.chmsgs{scroll-behavior:auto}}
+
+/* sales tabs: underline style, clear of the top bar */
+.tabrow{margin-top:18px;align-items:flex-end}
+#salesTabs{padding:0;gap:26px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;box-shadow:none;flex:1 1 auto;width:auto;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+#salesTabs::-webkit-scrollbar{display:none}
+#salesTabs .btn{min-height:44px;padding:0 2px;border:0;border-bottom:3px solid transparent;border-radius:0;background:transparent;color:var(--muted);font-weight:600;font-size:14px;margin-bottom:-1px;white-space:nowrap}
+#salesTabs .btn[aria-pressed="true"]{background:transparent;color:var(--fg);border-bottom-color:var(--accent);font-weight:700}
+.tabrow .scope{padding-bottom:12px}
+@media (max-width:899px){.tabrow{margin-top:12px}#salesTabs{width:100%}}
+
+/* top bar hides on scroll down, returns on scroll up */
+.topbar{transition:transform .32s cubic-bezier(.4,0,.2,1),opacity .25s ease}
+.topbar.tb-hide{transform:translateY(calc(-100% - 24px));opacity:0;pointer-events:none}
+@media (prefers-reduced-motion:reduce){.topbar{transition:none}}
+
+#team>.sec-head{display:none}
+
+/* team report: HOD / AM / TL / FOS wise opens from the "Team report" tab on hover */
+#salesTabs [data-s="team"]{display:inline-flex;align-items:center;gap:6px}
+#tmMenu{position:fixed;z-index:60;min-width:170px;padding:0;border-radius:10px;background:var(--accent);color:var(--on-accent);overflow:hidden;box-shadow:0 14px 30px -12px rgba(0,0,0,.45);opacity:0;transform:translateY(-6px);pointer-events:none;transition:opacity .16s ease,transform .16s ease;visibility:hidden}
+#tmMenu.show{opacity:1;transform:none;pointer-events:auto;visibility:visible}
+#tmMenu button{display:block;width:100%;text-align:left;min-height:44px;padding:0 18px;border:0;border-bottom:1px solid rgba(255,255,255,.22);background:transparent;color:inherit;font:inherit;font-weight:600;font-size:14px;cursor:pointer;white-space:nowrap}
+#tmMenu button:last-child{border-bottom:0}
+#tmMenu button:hover,#tmMenu button:focus-visible{background:rgba(255,255,255,.18);outline:0}
+#tmMenu button[aria-current="true"]{background:rgba(0,0,0,.2)}
+@media (hover:hover) and (pointer:fine){
+ #salesTabs [data-s="team"]::after{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translateY(-2px);opacity:.7}
+ #team .tm>#tmTabs{display:none}
+}
 </style>
 </head>
 <body>
@@ -2235,6 +2264,58 @@ var CONFIG = {
   function start(){setBanner();buildFilters();applySections();render();greet();chatBoot()}
 
   /* ---------- events ---------- */
+  /* team report menu on hover */
+  (function(){
+    var m=document.createElement('div');m.id='tmMenu';m.setAttribute('role','menu');document.body.appendChild(m);
+    var timer=0,fine=window.matchMedia('(hover:hover) and (pointer:fine)');
+    function tb(){return $('salesTabs').querySelector('[data-s="team"]')}
+    function build(){
+      var lv=[];try{lv=teamLevels()||[]}catch(e){}
+      m.innerHTML=lv.map(function(l){return '<button type="button" role="menuitem" data-l="'+l+'"'+(l===state.tab?' aria-current="true"':'')+'>'+l+' wise</button>'}).join('');
+      return lv.length>0;
+    }
+    function show(){
+      clearTimeout(timer);var t=tb();if(!t||!fine.matches||!build())return;
+      var r=t.getBoundingClientRect();m.style.left=Math.max(8,Math.min(r.left,innerWidth-m.offsetWidth-8))+'px';m.style.top=(r.bottom+2)+'px';m.classList.add('show');
+    }
+    function hide(){clearTimeout(timer);timer=setTimeout(function(){m.classList.remove('show')},160)}
+    $('salesTabs').addEventListener('mouseover',function(e){if(e.target.closest('[data-s="team"]'))show();else hide()});
+    $('salesTabs').addEventListener('mouseleave',hide);
+    $('salesTabs').addEventListener('focusin',function(e){if(e.target.closest('[data-s="team"]'))show()});
+    m.addEventListener('mouseenter',function(){clearTimeout(timer)});m.addEventListener('mouseleave',hide);
+    m.addEventListener('click',function(e){
+      var b=e.target.closest('button[data-l]');if(!b)return;
+      var l=b.getAttribute('data-l'),t=tb();
+      m.classList.remove('show');state.tab=l;
+      if(t&&t.getAttribute('aria-pressed')!=='true')t.click();else renderTeam(filtered());
+    });
+    document.addEventListener('keydown',function(e){if(e.key==='Escape')m.classList.remove('show')});
+    window.addEventListener('scroll',function(){m.classList.remove('show')},{passive:true});
+  })();
+
+
+  /* auto-hide top bar: works on every page, including panels that scroll inside the page */
+  (function(){
+    var last=new WeakMap(),pend=null,tick=false;last.set(document,window.pageYOffset||0);
+    function posOf(t){return (t===document||t===document.documentElement||t===document.body)?(window.pageYOffset||0):t.scrollTop}
+    function upd(){
+      tick=false;var t=pend;pend=null;var tb=$('topbar');if(!tb||!t)return;
+      var y=posOf(t),was=last.has(t)?last.get(t):y,d=y-was;
+      var busy=tb.contains(document.activeElement)||tb.querySelector('[aria-expanded="true"]');
+      if(y<80||busy)tb.classList.remove('tb-hide');
+      else if(d>6)tb.classList.add('tb-hide');
+      else if(d<-6)tb.classList.remove('tb-hide');
+      if(Math.abs(d)>6||y<80)last.set(t,y);
+    }
+    document.addEventListener('scroll',function(e){
+      var t=e.target;
+      if(t.nodeType===1&&(/^(TEXTAREA|SELECT|INPUT)$/.test(t.tagName)||t.closest('#chat,.mspop,#topbar')))return;
+      pend=t;if(!tick){tick=true;requestAnimationFrame(upd)}
+    },{passive:true,capture:true});
+    var tbEl=$('topbar');if(tbEl)tbEl.addEventListener('focusin',function(){tbEl.classList.remove('tb-hide')});
+    document.addEventListener('mousemove',function(e){if(e.clientY<12&&$('topbar'))$('topbar').classList.remove('tb-hide')},{passive:true});
+  })();
+
   $('fgrid').addEventListener('change',function(e){
     var k=e.target.getAttribute('data-k');if(!k)return;
     state.f[k]=e.target.value;e.target.className=e.target.value?'active':'';render();
